@@ -1,152 +1,110 @@
-// ضع بيانات مشروع Supabase هنا لتفعيل المشاركة والتحديث المباشر.
-const SUPABASE_URL = "PASTE_YOUR_SUPABASE_PROJECT_URL";
-const SUPABASE_ANON_KEY = "PASTE_YOUR_SUPABASE_ANON_KEY";
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>هيكلة فريق حِراك</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <div class="eyebrow">حِراك 2026 — 2027</div>
+      <h1>مساحة بناء الهيكلة</h1>
+      <p>رتّبوا الأدوار، ناقشوا توزيعها، ووصلوا إلى هيكلة واضحة.</p>
+    </div>
+    <div class="top-actions">
+      <span id="syncState" class="sync"><i></i> وضع محلي</span>
+      <button class="btn secondary" id="shareBtn">نسخ رابط المشاركة</button>
+      <button class="btn primary" id="addBtn">＋ إضافة دور</button>
+    </div>
+  </header>
 
-const initialRoles = [
-  ["القيادة والإشراف العام","admin","الإشراف على سير العمل واعتماد التوجهات والقرارات."],
-  ["التخطيط وإدارة المشاريع والجدولة","admin","إعداد الخطط والجداول ومتابعة تنفيذ المشاريع."],
-  ["تنسيق الفريق وإسناد المهام ومتابعة الإنجاز","admin","توزيع المسؤوليات ومتابعة التقدم والتنسيق الداخلي."],
-  ["العلاقات العامة وإدارة الشراكات","admin","التواصل مع الجهات وبناء العلاقات والشراكات."],
-  ["إدارة الإعلام والتواصل الاجتماعي والتسويق","admin","إدارة القنوات والمنصات والخطة الإعلامية والتسويقية، وتشمل التغطية الإعلامية للفعاليات."],
-  ["إدارة الشؤون الإدارية والتوثيق","admin","تنظيم المراسلات والملفات ومحاضر الاجتماعات والتوثيق."],
-  ["إدارة الميزانية والشؤون المالية","admin","إعداد الميزانية ومتابعة المصروفات والإيرادات."],
-  ["إدارة شؤون المتطوعين والساعات","admin","متابعة بيانات المتطوعين والساعات والتكريمات."],
-  ["الجودة ومراقبة الأداء وقياس الأثر","admin","متابعة مؤشرات الأداء وتقييم النتائج والتحسين."],
-  ["الهوية الإبداعية والتصميم والتطوير الرقمي","specialist","دمج التصميم والهوية الإبداعية مع التطوير الرقمي والبرمجة وإدارة المنصة."],
-  ["إدارة المحتوى والتحرير العلمي","specialist","دمج كتابة المحتوى والتحرير مع إعداد ومراجعة المحتوى العلمي."],
-  ["الإنتاج المرئي والتصوير والمونتاج","specialist","إنتاج الفيديو والتصوير والتحرير المرئي."],
-  ["إدارة البيانات والنماذج الرقمية","specialist","دمج إعداد النماذج والاستبيانات الرقمية مع تحليل البيانات وإعداد التقارير."],
-  ["تنسيق البرامج والفعاليات","seasonal","تنسيق تنفيذ البرامج والأنشطة والفعاليات."],
-  ["إدارة الخدمات اللوجستية والتجهيزات والحجوزات","seasonal","تجهيز الاحتياجات والمواقع والحجوزات والخدمات."],
-  ["الاستقبال والتسجيل وإدارة الحضور","seasonal","استقبال المشاركين وتنظيم التسجيل والحضور."],
-  ["النقل والتوصيل","seasonal","تنسيق نقل المستلزمات أو التوصيل عند الحاجة."],
-  ["الدعم الإداري والميداني للفعاليات","seasonal","مساندة فريق التنفيذ ميدانيًا وإداريًا أثناء الفعاليات."]
-].map((r,i)=>({id:crypto.randomUUID(),title:r[0],category:r[1],notes:r[2],order:i}));
+  <main class="page">
+    <section class="toolbar">
+      <div class="room">
+        <span class="room-label">مساحة العمل</span>
+        <strong id="boardCode">مساحة خاصة بهذا الجهاز</strong>
+      </div>
+      <div class="toolbar-actions">
+        <label class="name-field">اسم المشارك
+          <input id="personName" maxlength="24" placeholder="اكتب اسمك" />
+        </label>
+        <button class="btn ghost" id="resetBtn">إعادة الترتيب الأولي</button>
+      </div>
+    </section>
 
-const categories = ["admin","specialist","seasonal","undecided"];
-const labels = {admin:"إدارية",specialist:"تخصصية تنفيذية",seasonal:"موسمية / فعاليات",undecided:"غير محسوم"};
-const params = new URLSearchParams(location.search);
-let boardId = params.get("board");
-let roles = [];
-let supabase = null, channel = null, saveTimer = null, remoteUpdate = false;
-let lastEditor = "";
+    <section class="intro">
+      <div>
+        <h2>رتّبوا الأدوار حسب طبيعة عملها</h2>
+        <p>اسحب الدور إلى القسم المناسب. يمكنكم تعديل الاسم أو التفاصيل، وإضافة أدوار جديدة.</p>
+      </div>
+      <div class="hint">⠿ اسحب البطاقة لنقلها بين الأقسام</div>
+    </section>
 
-const $ = id => document.getElementById(id);
-const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_ANON_KEY.startsWith("PASTE_");
+    <section class="board" id="board">
+      <div class="column" data-category="admin">
+        <div class="column-head"><div><span class="dot teal"></span><h3>الأدوار الإدارية</h3></div><span class="count" id="count-admin">0</span></div>
+        <p class="column-desc">التخطيط، الإدارة، التنسيق، الإشراف والمتابعة المستمرة.</p>
+        <div class="cards" id="cards-admin"></div>
+        <button class="add-inline" data-add="admin">＋ إضافة دور إداري</button>
+      </div>
+      <div class="column" data-category="specialist">
+        <div class="column-head"><div><span class="dot purple"></span><h3>التخصصية التنفيذية</h3></div><span class="count" id="count-specialist">0</span></div>
+        <p class="column-desc">مهام تخصصية تنتج مخرجات واضحة أو تتطلب مهارة محددة.</p>
+        <div class="cards" id="cards-specialist"></div>
+        <button class="add-inline" data-add="specialist">＋ إضافة دور تخصصي</button>
+      </div>
+      <div class="column" data-category="seasonal">
+        <div class="column-head"><div><span class="dot lime"></span><h3>الموسمية والفعاليات</h3></div><span class="count" id="count-seasonal">0</span></div>
+        <p class="column-desc">مهام تُفعّل عند تنفيذ فعالية أو برنامج أو نشاط محدد.</p>
+        <div class="cards" id="cards-seasonal"></div>
+        <button class="add-inline" data-add="seasonal">＋ إضافة دور موسمي</button>
+      </div>
+      <div class="column undecided" data-category="undecided">
+        <div class="column-head"><div><span class="dot gray"></span><h3>غير محسوم</h3></div><span class="count" id="count-undecided">0</span></div>
+        <p class="column-desc">أدوار نحتاج مناقشة تصنيفها أو نطاقها قبل اعتمادها.</p>
+        <div class="cards" id="cards-undecided"></div>
+        <button class="add-inline" data-add="undecided">＋ إضافة للمراجعة</button>
+      </div>
+    </section>
 
-if (!boardId) {
-  boardId = "harak-" + Math.random().toString(36).slice(2,10);
-  history.replaceState({}, "", `?board=${boardId}`);
-}
+    <footer>
+      <span>مساحة تشاركية للنقاش — لا تعتمد الهيكلة النهائية إلا بعد المراجعة.</span>
+      <span id="lastUpdated">لم تُجرَ تعديلات بعد</span>
+    </footer>
+  </main>
 
-$("boardCode").textContent = boardId;
-$("personName").value = localStorage.getItem("harak-person-name") || "";
-$("personName").addEventListener("input", e => localStorage.setItem("harak-person-name",e.target.value.trim()));
+  <dialog id="roleDialog">
+    <form method="dialog" id="roleForm">
+      <div class="dialog-head">
+        <div><span class="eyebrow">بطاقة الدور</span><h2 id="dialogTitle">إضافة دور</h2></div>
+        <button class="close" value="cancel" aria-label="إغلاق">×</button>
+      </div>
+      <input type="hidden" id="roleId">
+      <label>اسم الدور<input id="roleTitle" required maxlength="90" placeholder="مثال: إدارة شؤون المتطوعين والساعات"></label>
+      <label>التصنيف
+        <select id="roleCategory">
+          <option value="admin">إدارية</option>
+          <option value="specialist">تخصصية تنفيذية</option>
+          <option value="seasonal">موسمية / فعاليات</option>
+          <option value="undecided">غير محسوم</option>
+        </select>
+      </label>
+      <label>ملاحظات أو مهام أساسية<textarea id="roleNotes" rows="3" placeholder="اكتب نطاق الدور أو المهام التي تندرج تحته..."></textarea></label>
+      <div class="dialog-actions">
+        <button type="button" class="btn danger" id="deleteBtn" hidden>حذف الدور</button>
+        <span></span>
+        <button class="btn secondary" value="cancel">إلغاء</button>
+        <button class="btn primary" id="saveBtn" value="save">حفظ الدور</button>
+      </div>
+    </form>
+  </dialog>
 
-function notify(message){
-  $("toast").textContent=message; $("toast").classList.add("show");
-  setTimeout(()=>$("toast").classList.remove("show"),2200);
-}
-function stamp(){ $("lastUpdated").textContent="آخر تعديل: "+new Date().toLocaleTimeString("ar-SA",{hour:"2-digit",minute:"2-digit"}); }
-function render(){
-  categories.forEach(cat=>{
-    const container=$("cards-"+cat); container.innerHTML="";
-    const list=roles.filter(r=>r.category===cat).sort((a,b)=>(a.order??0)-(b.order??0));
-    $("count-"+cat).textContent=list.length;
-    list.forEach(role=>{
-      const card=document.createElement("article"); card.className="role-card"; card.draggable=true; card.dataset.id=role.id;
-      const title=document.createElement("div"); title.className="role-title"; title.textContent=role.title;
-      card.appendChild(title);
-      if(role.notes){const notes=document.createElement("div");notes.className="role-notes";notes.textContent=role.notes;card.appendChild(notes);}
-      const tools=document.createElement("div");tools.className="card-tools";
-      const edit=document.createElement("button");edit.className="icon-btn";edit.title="تعديل";edit.textContent="✎";edit.onclick=()=>openEditor(role);
-      tools.appendChild(edit);card.appendChild(tools);
-      card.addEventListener("dragstart",e=>{e.dataTransfer.setData("text/plain",role.id);card.classList.add("dragging");});
-      card.addEventListener("dragend",()=>card.classList.remove("dragging"));
-      container.appendChild(card);
-    });
-  });
-}
-function persist(){
-  if(remoteUpdate)return;
-  stamp();
-  if(!supabase){localStorage.setItem("harak-roles-"+boardId,JSON.stringify(roles));return;}
-  clearTimeout(saveTimer);
-  saveTimer=setTimeout(async()=>{
-    const {error}=await supabase.from("harak_boards").upsert({id:boardId,data:roles,updated_at:new Date().toISOString()});
-    if(error)notify("تعذر حفظ التعديل: "+error.message);
-  },250);
-}
-function changed(){render();persist();}
-function openEditor(role=null,category="undecided"){
-  $("dialogTitle").textContent=role?"تعديل الدور":"إضافة دور";
-  $("roleId").value=role?.id||"";
-  $("roleTitle").value=role?.title||"";
-  $("roleCategory").value=role?.category||category;
-  $("roleNotes").value=role?.notes||"";
-  $("deleteBtn").hidden=!role;
-  $("roleDialog").showModal();
-}
-$("roleForm").addEventListener("submit",e=>{
-  if(e.submitter?.value!=="save")return;
-  e.preventDefault();
-  const id=$("roleId").value;
-  const payload={id:id||crypto.randomUUID(),title:$("roleTitle").value.trim(),category:$("roleCategory").value,notes:$("roleNotes").value.trim(),order:Date.now()};
-  if(!payload.title)return;
-  if(id)roles=roles.map(r=>r.id===id?{...r,...payload}:r);else roles.push(payload);
-  $("roleDialog").close();changed();notify("تم تحديث اللوحة");
-});
-$("deleteBtn").onclick=()=>{
-  const id=$("roleId").value;
-  if(confirm("هل تريد حذف هذا الدور؟")){roles=roles.filter(r=>r.id!==id);$("roleDialog").close();changed();}
-};
-$("addBtn").onclick=()=>openEditor();
-document.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>openEditor(null,b.dataset.add));
-
-document.querySelectorAll(".column").forEach(col=>{
-  col.addEventListener("dragover",e=>{e.preventDefault();col.classList.add("drag-over");});
-  col.addEventListener("dragleave",()=>col.classList.remove("drag-over"));
-  col.addEventListener("drop",e=>{
-    e.preventDefault();col.classList.remove("drag-over");
-    const id=e.dataTransfer.getData("text/plain");
-    roles=roles.map(r=>r.id===id?{...r,category:col.dataset.category,order:Date.now()}:r);
-    changed();
-  });
-});
-$("shareBtn").onclick=async()=>{
-  const url=location.href;
-  try{await navigator.clipboard.writeText(url);notify("نُسخ الرابط. أرسله إلى يزن.");}
-  catch{prompt("انسخ رابط اللوحة:",url);}
-};
-$("resetBtn").onclick=()=>{
-  if(confirm("سيتم استبدال الأدوار الحالية بالقائمة الأولية. هل تريد المتابعة؟")){
-    roles=initialRoles.map(r=>({...r,id:crypto.randomUUID()}));changed();notify("أُعيدت القائمة الأولية");
-  }
-};
-
-async function start(){
-  if(configured){
-    supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
-    const {data,error}=await supabase.from("harak_boards").select("data").eq("id",boardId).maybeSingle();
-    if(error){notify("تعذر الاتصال؛ تحقق من إعدادات Supabase.");}
-    else if(data?.data){roles=data.data;}
-    else{
-      const {data:inserted,error:insertError}=await supabase.from("harak_boards").insert({id:boardId,data:initialRoles});
-      if(insertError && insertError.code!=="23505")notify("تعذر إنشاء اللوحة: "+insertError.message);
-      roles=initialRoles.map(r=>({...r,id:crypto.randomUUID()}));
-      await supabase.from("harak_boards").upsert({id:boardId,data:roles});
-    }
-    channel=supabase.channel("board-"+boardId).on("postgres_changes",{event:"UPDATE",schema:"public",table:"harak_boards",filter:"id=eq."+boardId},payload=>{
-      if(payload.new?.data){remoteUpdate=true;roles=payload.new.data;render();stamp();remoteUpdate=false;notify("وصل تحديث من مشارك آخر");}
-    }).subscribe(status=>{
-      if(status==="SUBSCRIBED"){$("syncState").classList.add("live");$("syncState").innerHTML="<i></i> متصل — تحديث مباشر";}
-    });
-  }else{
-    const saved=localStorage.getItem("harak-roles-"+boardId);
-    roles=saved?JSON.parse(saved):initialRoles.map(r=>({...r,id:crypto.randomUUID()}));
-    localStorage.setItem("harak-roles-"+boardId,JSON.stringify(roles));
-    $("syncState").innerHTML="<i></i> وضع محلي — يلزم إعداد المشاركة";
-  }
-  render();
-}
-start();
+  <div id="toast" class="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
