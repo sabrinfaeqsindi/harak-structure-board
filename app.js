@@ -1,6 +1,6 @@
 // ضع بيانات مشروع Supabase هنا لتفعيل المشاركة والتحديث المباشر.
-const SUPABASE_URL = "sb_publishable_sVigtvpxR5w8y93N9Y4j0A_poYGzG13";
-const SUPABASE_ANON_KEY = "PASTE_YOUR_SUPABASE_ANON_KEY";
+const SUPABASE_URL = "https://tbhjnxosplbaidblrwvb.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_sVigtvpxR5w8y93N9Y4j0A_poYGzG13";
 
 const initialRoles = [
   ["القيادة والإشراف العام","admin","الإشراف على سير العمل واعتماد التوجهات والقرارات."],
@@ -28,8 +28,7 @@ const labels = {admin:"إدارية",specialist:"تخصصية تنفيذية",se
 const params = new URLSearchParams(location.search);
 let boardId = params.get("board");
 let roles = [];
-let supabase = null, channel = null, saveTimer = null, remoteUpdate = false;
-let lastEditor = "";
+let supabaseClient = null, channel = null, saveTimer = null, remoteUpdate = false;
 
 const $ = id => document.getElementById(id);
 const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_ANON_KEY.startsWith("PASTE_");
@@ -70,11 +69,18 @@ function render(){
 function persist(){
   if(remoteUpdate)return;
   stamp();
-  if(!supabase){localStorage.setItem("harak-roles-"+boardId,JSON.stringify(roles));return;}
-  clearTimeout(saveTimer);
-  saveTimer=setTimeout(async()=>{
-    const {error}=await supabase.from("harak_boards").upsert({id:boardId,data:roles,updated_at:new Date().toISOString()});
-    if(error)notify("تعذر حفظ التعديل: "+error.message);
+  if(!supabaseClient){
+  localStorage.setItem("harak-roles-"+boardId,JSON.stringify(roles));
+  return;
+}
+clearTimeout(saveTimer);
+saveTimer=setTimeout(async()=>{
+  const {error}=await supabaseClient.from("harak_boards").upsert({
+    id:boardId,
+    data:roles,
+    updated_at:new Date().toISOString()
+  });
+  if(error)notify("تعذر حفظ التعديل: "+error.message);
   },250);
 }
 function changed(){render();persist();}
@@ -123,30 +129,62 @@ $("resetBtn").onclick=()=>{
     roles=initialRoles.map(r=>({...r,id:crypto.randomUUID()}));changed();notify("أُعيدت القائمة الأولية");
   }
 };
-
 async function start(){
   if(configured){
-    supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
-    const {data,error}=await supabase.from("harak_boards").select("data").eq("id",boardId).maybeSingle();
-    if(error){notify("تعذر الاتصال؛ تحقق من إعدادات Supabase.");}
-    else if(data?.data){roles=data.data;}
-    else{
-      const {data:inserted,error:insertError}=await supabase.from("harak_boards").insert({id:boardId,data:initialRoles});
-      if(insertError && insertError.code!=="23505")notify("تعذر إنشاء اللوحة: "+insertError.message);
+    supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+
+    const {data,error}=await supabaseClient
+      .from("harak_boards")
+      .select("data")
+      .eq("id",boardId)
+      .maybeSingle();
+
+    if(error){
+      notify("تعذر الاتصال؛ تحقق من إعدادات Supabase.");
       roles=initialRoles.map(r=>({...r,id:crypto.randomUUID()}));
-      await supabase.from("harak_boards").upsert({id:boardId,data:roles});
+    }else if(data?.data){
+      roles=data.data;
+    }else{
+      roles=initialRoles.map(r=>({...r,id:crypto.randomUUID()}));
+      const {error:insertError}=await supabaseClient
+        .from("harak_boards")
+        .upsert({id:boardId,data:roles});
+
+      if(insertError)notify("تعذر إنشاء اللوحة: "+insertError.message);
     }
-    channel=supabase.channel("board-"+boardId).on("postgres_changes",{event:"UPDATE",schema:"public",table:"harak_boards",filter:"id=eq."+boardId},payload=>{
-      if(payload.new?.data){remoteUpdate=true;roles=payload.new.data;render();stamp();remoteUpdate=false;notify("وصل تحديث من مشارك آخر");}
-    }).subscribe(status=>{
-      if(status==="SUBSCRIBED"){$("syncState").classList.add("live");$("syncState").innerHTML="<i></i> متصل — تحديث مباشر";}
-    });
+
+    channel=supabaseClient
+      .channel("board-"+boardId)
+      .on("postgres_changes",{
+        event:"UPDATE",
+        schema:"public",
+        table:"harak_boards",
+        filter:"id=eq."+boardId
+      },payload=>{
+        if(payload.new?.data){
+          remoteUpdate=true;
+          roles=payload.new.data;
+          render();
+          stamp();
+          remoteUpdate=false;
+          notify("وصل تحديث من مشارك آخر");
+        }
+      })
+      .subscribe(status=>{
+        if(status==="SUBSCRIBED"){
+          $("syncState").classList.add("live");
+          $("syncState").innerHTML="<i></i> متصل — تحديث مباشر";
+        }
+      });
+
   }else{
     const saved=localStorage.getItem("harak-roles-"+boardId);
     roles=saved?JSON.parse(saved):initialRoles.map(r=>({...r,id:crypto.randomUUID()}));
     localStorage.setItem("harak-roles-"+boardId,JSON.stringify(roles));
     $("syncState").innerHTML="<i></i> وضع محلي — يلزم إعداد المشاركة";
   }
+
   render();
 }
+
 start();
