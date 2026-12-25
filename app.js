@@ -1,190 +1,588 @@
-// ضع بيانات مشروع Supabase هنا لتفعيل المشاركة والتحديث المباشر.
+// حِراك 2026–2027
+// نسخة تحافظ على بيانات Supabase الحالية وتدعم المسمّى المقترح واسم المسؤول.
+
 const SUPABASE_URL = "https://tbhjnxosplbaidblrwvb.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_sVigtvpxR5w8y93N9Y4j0A_poYGzG13";
 
-const initialRoles = [
-  ["القيادة والإشراف العام","admin","الإشراف على سير العمل واعتماد التوجهات والقرارات."],
-  ["التخطيط وإدارة المشاريع والجدولة","admin","إعداد الخطط والجداول ومتابعة تنفيذ المشاريع."],
-  ["تنسيق الفريق وإسناد المهام ومتابعة الإنجاز","admin","توزيع المسؤوليات ومتابعة التقدم والتنسيق الداخلي."],
-  ["العلاقات العامة وإدارة الشراكات","admin","التواصل مع الجهات وبناء العلاقات والشراكات."],
-  ["إدارة الإعلام والتواصل الاجتماعي والتسويق","admin","إدارة القنوات والمنصات والخطة الإعلامية والتسويقية، وتشمل التغطية الإعلامية للفعاليات."],
-  ["إدارة الشؤون الإدارية والتوثيق","admin","تنظيم المراسلات والملفات ومحاضر الاجتماعات والتوثيق."],
-  ["إدارة الميزانية والشؤون المالية","admin","إعداد الميزانية ومتابعة المصروفات والإيرادات."],
-  ["إدارة شؤون المتطوعين والساعات","admin","متابعة بيانات المتطوعين والساعات والتكريمات."],
-  ["الجودة ومراقبة الأداء وقياس الأثر","admin","متابعة مؤشرات الأداء وتقييم النتائج والتحسين."],
-  ["الهوية الإبداعية والتصميم والتطوير الرقمي","specialist","دمج التصميم والهوية الإبداعية مع التطوير الرقمي والبرمجة وإدارة المنصة."],
-  ["إدارة المحتوى والتحرير العلمي","specialist","دمج كتابة المحتوى والتحرير مع إعداد ومراجعة المحتوى العلمي."],
-  ["الإنتاج المرئي والتصوير والمونتاج","specialist","إنتاج الفيديو والتصوير والتحرير المرئي."],
-  ["إدارة البيانات والنماذج الرقمية","specialist","دمج إعداد النماذج والاستبيانات الرقمية مع تحليل البيانات وإعداد التقارير."],
-  ["تنسيق البرامج والفعاليات","seasonal","تنسيق تنفيذ البرامج والأنشطة والفعاليات."],
-  ["إدارة الخدمات اللوجستية والتجهيزات والحجوزات","seasonal","تجهيز الاحتياجات والمواقع والحجوزات والخدمات."],
-  ["الاستقبال والتسجيل وإدارة الحضور","seasonal","استقبال المشاركين وتنظيم التسجيل والحضور."],
-  ["النقل والتوصيل","seasonal","تنسيق نقل المستلزمات أو التوصيل عند الحاجة."],
-  ["الدعم الإداري والميداني للفعاليات","seasonal","مساندة فريق التنفيذ ميدانيًا وإداريًا أثناء الفعاليات."]
-].map((r,i)=>({id:crypto.randomUUID(),title:r[0],category:r[1],notes:r[2],order:i}));
+const categories = ["admin", "specialist", "seasonal", "undecided"];
 
-const categories = ["admin","specialist","seasonal","undecided"];
-const labels = {admin:"إدارية",specialist:"تخصصية تنفيذية",seasonal:"موسمية / فعاليات",undecided:"غير محسوم"};
 const params = new URLSearchParams(location.search);
 let boardId = params.get("board");
+
 let roles = [];
-let supabaseClient = null, channel = null, saveTimer = null, remoteUpdate = false;
+let supabaseClient = null;
+let channel = null;
+let saveTimer = null;
+let remoteUpdate = false;
+let boardReady = false;
+let saveInProgress = false;
 
 const $ = id => document.getElementById(id);
-const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_ANON_KEY.startsWith("PASTE_");
 
+const configured =
+  SUPABASE_URL.startsWith("https://") &&
+  SUPABASE_ANON_KEY.startsWith("sb_publishable_");
+
+// المحافظة على نفس مساحة العمل
 if (!boardId) {
-  boardId = "harak-" + Math.random().toString(36).slice(2,10);
+  boardId = "harak-iuc746lf";
   history.replaceState({}, "", `?board=${boardId}`);
 }
 
 $("boardCode").textContent = boardId;
-$("personName").value = localStorage.getItem("harak-person-name") || "";
-$("personName").addEventListener("input", e => localStorage.setItem("harak-person-name",e.target.value.trim()));
 
-function notify(message){
-  $("toast").textContent=message; $("toast").classList.add("show");
-  setTimeout(()=>$("toast").classList.remove("show"),2200);
+// اسم المشارك محلي على جهازه
+$("personName").value =
+  localStorage.getItem("harak-person-name") || "";
+
+$("personName").addEventListener("input", event => {
+  localStorage.setItem(
+    "harak-person-name",
+    event.target.value.trim()
+  );
+});
+
+// رسائل التنبيه
+function notify(message) {
+  $("toast").textContent = message;
+  $("toast").classList.add("show");
+
+  setTimeout(() => {
+    $("toast").classList.remove("show");
+  }, 2600);
 }
-function stamp(){ $("lastUpdated").textContent="آخر تعديل: "+new Date().toLocaleTimeString("ar-SA",{hour:"2-digit",minute:"2-digit"}); }
-function render(){
-  categories.forEach(cat=>{
-    const container=$("cards-"+cat); container.innerHTML="";
-    const list=roles.filter(r=>r.category===cat).sort((a,b)=>(a.order??0)-(b.order??0));
-    $("count-"+cat).textContent=list.length;
-    list.forEach(role=>{
-      const card=document.createElement("article"); card.className="role-card"; card.draggable=true; card.dataset.id=role.id;
-      const title=document.createElement("div"); title.className="role-title"; title.textContent=role.title;
+
+// تحديث وقت آخر تعديل
+function stamp() {
+  $("lastUpdated").textContent =
+    "آخر تعديل: " +
+    new Date().toLocaleTimeString("ar-SA", {
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+}
+
+// حالة الاتصال
+function setSyncState(message, state = "") {
+  $("syncState").className =
+    "sync" + (state ? " " + state : "");
+
+  $("syncState").innerHTML =
+    "<i></i> " + message;
+}
+
+// تفعيل أو تعطيل أزرار التعديل
+function setEditingEnabled(enabled) {
+  $("addBtn").disabled = !enabled;
+
+  document.querySelectorAll("[data-add]").forEach(button => {
+    button.disabled = !enabled;
+  });
+}
+
+// إضافة الحقول الجديدة دون حذف أي بيانات قديمة
+function normalizeRole(role) {
+  return {
+    ...role,
+    proposedTitle: role.proposedTitle ?? "",
+    assignee: role.assignee ?? ""
+  };
+}
+
+// عرض الأدوار
+function render() {
+  categories.forEach(category => {
+    const container = $("cards-" + category);
+
+    container.innerHTML = "";
+
+    const list = roles
+      .filter(role => role.category === category)
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
+    $("count-" + category).textContent = list.length;
+
+    list.forEach(role => {
+      const card = document.createElement("article");
+
+      card.className = "role-card";
+      card.draggable = boardReady;
+      card.dataset.id = role.id;
+
+      // اسم الدور
+      const title = document.createElement("div");
+
+      title.className = "role-title";
+      title.textContent = role.title || "";
+
       card.appendChild(title);
-      if(role.notes){const notes=document.createElement("div");notes.className="role-notes";notes.textContent=role.notes;card.appendChild(notes);}
-      const tools=document.createElement("div");tools.className="card-tools";
-      const edit=document.createElement("button");edit.className="icon-btn";edit.title="تعديل";edit.textContent="✎";edit.onclick=()=>openEditor(role);
-      tools.appendChild(edit);card.appendChild(tools);
-      card.addEventListener("dragstart",e=>{e.dataTransfer.setData("text/plain",role.id);card.classList.add("dragging");});
-      card.addEventListener("dragend",()=>card.classList.remove("dragging"));
+
+      // المسمّى المقترح
+      if (role.proposedTitle) {
+        const proposed = document.createElement("div");
+
+        proposed.className = "role-proposed";
+        proposed.textContent =
+          "المسمّى المقترح: " + role.proposedTitle;
+
+        card.appendChild(proposed);
+      }
+
+      // الملاحظات
+      if (role.notes) {
+        const notes = document.createElement("div");
+
+        notes.className = "role-notes";
+        notes.textContent = role.notes;
+
+        card.appendChild(notes);
+      }
+
+      // اسم المسؤول
+      if (role.assignee) {
+        const assignee = document.createElement("div");
+
+        assignee.className = "role-assignee";
+
+        const label = document.createElement("span");
+        label.textContent = "المسؤول:";
+
+        const name = document.createElement("strong");
+        name.textContent = role.assignee;
+
+        assignee.append(label, name);
+
+        card.appendChild(assignee);
+      }
+
+      // زر التعديل
+      const tools = document.createElement("div");
+
+      tools.className = "card-tools";
+
+      const edit = document.createElement("button");
+
+      edit.className = "icon-btn";
+      edit.title = "تعديل";
+      edit.textContent = "✎";
+      edit.disabled = !boardReady;
+
+      edit.onclick = () => openEditor(role);
+
+      tools.appendChild(edit);
+      card.appendChild(tools);
+
+      // السحب والإفلات
+      card.addEventListener("dragstart", event => {
+        if (!boardReady) return;
+
+        event.dataTransfer.setData(
+          "text/plain",
+          role.id
+        );
+
+        card.classList.add("dragging");
+      });
+
+      card.addEventListener("dragend", () => {
+        card.classList.remove("dragging");
+      });
+
       container.appendChild(card);
     });
   });
 }
-function persist(){
-  if(remoteUpdate)return;
-  stamp();
-  if(!supabaseClient){
-  localStorage.setItem("harak-roles-"+boardId,JSON.stringify(roles));
-  return;
+
+// حفظ البيانات في Supabase
+async function persist() {
+  if (
+    remoteUpdate ||
+    !boardReady ||
+    !supabaseClient
+  ) {
+    return;
+  }
+
+  clearTimeout(saveTimer);
+
+  saveTimer = setTimeout(async () => {
+    if (saveInProgress) {
+      return;
+    }
+
+    saveInProgress = true;
+
+    const snapshot = roles.map(role => ({
+      ...role
+    }));
+
+    const { error } = await supabaseClient
+      .from("harak_boards")
+      .upsert({
+        id: boardId,
+        data: snapshot,
+        updated_at: new Date().toISOString()
+      });
+
+    saveInProgress = false;
+
+    if (error) {
+      notify("تعذر حفظ التعديل: " + error.message);
+
+      setSyncState(
+        "مشكلة في الحفظ",
+        "error"
+      );
+
+      console.error("Save error:", error);
+
+    } else {
+      stamp();
+
+      setSyncState(
+        "متصل — تحديث مباشر",
+        "live"
+      );
+    }
+  }, 350);
 }
-clearTimeout(saveTimer);
-saveTimer=setTimeout(async()=>{
-  const {error}=await supabaseClient.from("harak_boards").upsert({
-    id:boardId,
-    data:roles,
-    updated_at:new Date().toISOString()
-  });
-  if(error)notify("تعذر حفظ التعديل: "+error.message);
-  },250);
+
+// تنفيذ التعديل وإعادة العرض
+function changed() {
+  render();
+  persist();
 }
-function changed(){render();persist();}
-function openEditor(role=null,category="undecided"){
-  $("dialogTitle").textContent=role?"تعديل الدور":"إضافة دور";
-  $("roleId").value=role?.id||"";
-  $("roleTitle").value=role?.title||"";
-  $("roleCategory").value=role?.category||category;
-  $("roleNotes").value=role?.notes||"";
-  $("deleteBtn").hidden=!role;
+
+// فتح نافذة الدور
+function openEditor(role = null, category = "undecided") {
+  if (!boardReady) {
+    notify("انتظر حتى يتم تحميل بيانات اللوحة.");
+    return;
+  }
+
+  $("dialogTitle").textContent =
+    role ? "تعديل الدور" : "إضافة دور";
+
+  $("roleId").value = role?.id || "";
+
+  $("roleTitle").value =
+    role?.title || "";
+
+  $("roleProposedTitle").value =
+    role?.proposedTitle || "";
+
+  $("roleAssignee").value =
+    role?.assignee || "";
+
+  $("roleCategory").value =
+    role?.category || category;
+
+  $("roleNotes").value =
+    role?.notes || "";
+
+  $("deleteBtn").hidden = !role;
+
   $("roleDialog").showModal();
 }
-$("roleForm").addEventListener("submit",e=>{
-  if(e.submitter?.value!=="save")return;
-  e.preventDefault();
-  const id=$("roleId").value;
-  const payload={id:id||crypto.randomUUID(),title:$("roleTitle").value.trim(),category:$("roleCategory").value,notes:$("roleNotes").value.trim(),order:Date.now()};
-  if(!payload.title)return;
-  if(id)roles=roles.map(r=>r.id===id?{...r,...payload}:r);else roles.push(payload);
-  $("roleDialog").close();changed();notify("تم تحديث اللوحة");
-});
-$("deleteBtn").onclick=()=>{
-  const id=$("roleId").value;
-  if(confirm("هل تريد حذف هذا الدور؟")){roles=roles.filter(r=>r.id!==id);$("roleDialog").close();changed();}
-};
-$("addBtn").onclick=()=>openEditor();
-document.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>openEditor(null,b.dataset.add));
 
-document.querySelectorAll(".column").forEach(col=>{
-  col.addEventListener("dragover",e=>{e.preventDefault();col.classList.add("drag-over");});
-  col.addEventListener("dragleave",()=>col.classList.remove("drag-over"));
-  col.addEventListener("drop",e=>{
-    e.preventDefault();col.classList.remove("drag-over");
-    const id=e.dataTransfer.getData("text/plain");
-    roles=roles.map(r=>r.id===id?{...r,category:col.dataset.category,order:Date.now()}:r);
+// حفظ الدور
+$("roleForm").addEventListener("submit", event => {
+  if (event.submitter?.value !== "save") {
+    return;
+  }
+
+  event.preventDefault();
+
+  if (!boardReady) {
+    notify(
+      "لم يتم تحميل بيانات اللوحة؛ لم يُحفظ أي تغيير."
+    );
+    return;
+  }
+
+  const id = $("roleId").value;
+
+  const existing = id
+    ? roles.find(role => role.id === id)
+    : null;
+
+  const payload = {
+    id: id || crypto.randomUUID(),
+
+    title: $("roleTitle").value.trim(),
+
+    proposedTitle:
+      $("roleProposedTitle").value.trim(),
+
+    assignee:
+      $("roleAssignee").value.trim(),
+
+    category:
+      $("roleCategory").value,
+
+    notes:
+      $("roleNotes").value.trim(),
+
+    // المحافظة على ترتيب الدور الحالي
+    order: existing
+      ? (existing.order ?? 0)
+      : Date.now()
+  };
+
+  if (!payload.title) {
+    return;
+  }
+
+  if (id) {
+    roles = roles.map(role =>
+      role.id === id
+        ? { ...role, ...payload }
+        : role
+    );
+
+  } else {
+    roles.push(payload);
+  }
+
+  $("roleDialog").close();
+
+  changed();
+
+  notify("تم تحديث اللوحة");
+});
+
+// حذف الدور
+$("deleteBtn").onclick = () => {
+  if (!boardReady) return;
+
+  const id = $("roleId").value;
+
+  if (confirm("هل تريد حذف هذا الدور؟")) {
+    roles = roles.filter(role => role.id !== id);
+
+    $("roleDialog").close();
+
+    changed();
+
+    notify("تم حذف الدور");
+  }
+};
+
+// إضافة دور جديد
+$("addBtn").onclick = () => {
+  openEditor();
+};
+
+// أزرار الإضافة داخل الأقسام
+document.querySelectorAll("[data-add]").forEach(button => {
+  button.onclick = () => {
+    openEditor(null, button.dataset.add);
+  };
+});
+
+// تفعيل السحب والإفلات للأقسام
+document.querySelectorAll(".column").forEach(column => {
+
+  column.addEventListener("dragover", event => {
+    if (!boardReady) return;
+
+    event.preventDefault();
+
+    column.classList.add("drag-over");
+  });
+
+  column.addEventListener("dragleave", () => {
+    column.classList.remove("drag-over");
+  });
+
+  column.addEventListener("drop", event => {
+    if (!boardReady) return;
+
+    event.preventDefault();
+
+    column.classList.remove("drag-over");
+
+    const id =
+      event.dataTransfer.getData("text/plain");
+
+    roles = roles.map(role =>
+      role.id === id
+        ? {
+            ...role,
+            category: column.dataset.category,
+            order: Date.now()
+          }
+        : role
+    );
+
     changed();
   });
 });
-$("shareBtn").onclick=async()=>{
-  const url=location.href;
-  try{await navigator.clipboard.writeText(url);notify("نُسخ الرابط. أرسله إلى يزن.");}
-  catch{prompt("انسخ رابط اللوحة:",url);}
-};
-$("resetBtn").onclick=()=>{
-  if(confirm("سيتم استبدال الأدوار الحالية بالقائمة الأولية. هل تريد المتابعة؟")){
-    roles=initialRoles.map(r=>({...r,id:crypto.randomUUID()}));changed();notify("أُعيدت القائمة الأولية");
+
+// نسخ رابط المشاركة
+$("shareBtn").onclick = async () => {
+  const url = location.href;
+
+  try {
+    await navigator.clipboard.writeText(url);
+
+    notify("نُسخ رابط اللوحة. أرسله إلى يزن.");
+
+  } catch {
+    prompt("انسخ رابط اللوحة:", url);
   }
 };
-async function start(){
-  if(configured){
-    supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 
-    const {data,error}=await supabaseClient
-      .from("harak_boards")
-      .select("data")
-      .eq("id",boardId)
-      .maybeSingle();
+// تحميل البيانات والاتصال المباشر
+async function start() {
 
-    if(error){
-      notify("تعذر الاتصال؛ تحقق من إعدادات Supabase.");
-      roles=initialRoles.map(r=>({...r,id:crypto.randomUUID()}));
-    }else if(data?.data){
-      roles=data.data;
-    }else{
-      roles=initialRoles.map(r=>({...r,id:crypto.randomUUID()}));
-      const {error:insertError}=await supabaseClient
-        .from("harak_boards")
-        .upsert({id:boardId,data:roles});
+  setEditingEnabled(false);
 
-      if(insertError)notify("تعذر إنشاء اللوحة: "+insertError.message);
-    }
+  if (!configured || !window.supabase) {
 
-    channel=supabaseClient
-      .channel("board-"+boardId)
-      .on("postgres_changes",{
-        event:"UPDATE",
-        schema:"public",
-        table:"harak_boards",
-        filter:"id=eq."+boardId
-      },payload=>{
-        if(payload.new?.data){
-          remoteUpdate=true;
-          roles=payload.new.data;
-          render();
-          stamp();
-          remoteUpdate=false;
-          notify("وصل تحديث من مشارك آخر");
-        }
-      })
-      .subscribe(status=>{
-        if(status==="SUBSCRIBED"){
-          $("syncState").classList.add("live");
-          $("syncState").innerHTML="<i></i> متصل — تحديث مباشر";
-        }
-      });
+    setSyncState(
+      "تعذر إعداد الاتصال",
+      "error"
+    );
 
-  }else{
-    const saved=localStorage.getItem("harak-roles-"+boardId);
-    roles=saved?JSON.parse(saved):initialRoles.map(r=>({...r,id:crypto.randomUUID()}));
-    localStorage.setItem("harak-roles-"+boardId,JSON.stringify(roles));
-    $("syncState").innerHTML="<i></i> وضع محلي — يلزم إعداد المشاركة";
+    notify(
+      "لم يتم الاتصال بقاعدة البيانات. لم نحمّل قائمة بديلة."
+    );
+
+    render();
+
+    return;
   }
+
+  supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+  );
+
+  const { data, error } = await supabaseClient
+    .from("harak_boards")
+    .select("data, updated_at")
+    .eq("id", boardId)
+    .maybeSingle();
+
+  // إذا حدث خطأ، لا نستبدل البيانات
+  if (error) {
+
+    setSyncState(
+      "تعذر تحميل البيانات",
+      "error"
+    );
+
+    notify(
+      "تعذر تحميل بيانات اللوحة من Supabase. لم يتم استبدالها."
+    );
+
+    console.error("Supabase load error:", error);
+
+    render();
+
+    return;
+  }
+
+  // لا ننشئ أدوارًا أولية إذا لم نجد اللوحة
+  if (!data || !Array.isArray(data.data)) {
+
+    setSyncState(
+      "لم يتم العثور على بيانات اللوحة",
+      "error"
+    );
+
+    notify(
+      "لم نعثر على بيانات لهذه اللوحة؛ أوقفنا التهيئة التلقائية حمايةً للتعديلات السابقة."
+    );
+
+    render();
+
+    return;
+  }
+
+  // تحميل نفس البيانات الموجودة في قاعدة البيانات
+  roles = data.data.map(normalizeRole);
+
+  boardReady = true;
+
+  setEditingEnabled(true);
 
   render();
+
+  if (data.updated_at) {
+    $("lastUpdated").textContent =
+      "آخر تحديث: " +
+      new Date(data.updated_at).toLocaleTimeString(
+        "ar-SA",
+        {
+          hour: "2-digit",
+          minute: "2-digit"
+        }
+      );
+  }
+
+  setSyncState(
+    "تم تحميل البيانات — جارٍ تفعيل التحديث المباشر",
+    ""
+  );
+
+  // الاستماع إلى تحديثات المشاركين الآخرين
+  channel = supabaseClient
+    .channel("board-" + boardId)
+
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "harak_boards",
+        filter: "id=eq." + boardId
+      },
+
+      payload => {
+
+        if (
+          payload.new?.data &&
+          Array.isArray(payload.new.data)
+        ) {
+
+          remoteUpdate = true;
+
+          roles = payload.new.data.map(normalizeRole);
+
+          render();
+
+          stamp();
+
+          remoteUpdate = false;
+
+          notify("وصل تحديث من مشارك آخر");
+        }
+      }
+    )
+
+    .subscribe(status => {
+
+      if (status === "SUBSCRIBED") {
+
+        setSyncState(
+          "متصل — تحديث مباشر",
+          "live"
+        );
+
+      } else if (
+        status === "CHANNEL_ERROR" ||
+        status === "TIMED_OUT"
+      ) {
+
+        setSyncState(
+          "انقطع التحديث المباشر",
+          "error"
+        );
+      }
+    });
 }
 
+// بدء التطبيق
 start();
